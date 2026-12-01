@@ -102,3 +102,23 @@ BucketResult Bucket::createBucket(std::string location) {
 	return BucketResult::STORAGE_ERROR;
 }
 
+BucketResult Bucket::deleteBucket(std::string location) {
+	if (!isValidBucketName(location)) {
+		return BucketResult::INVALID_NAME;
+	}
+
+	std::string path = storageLocation + "/" + location;
+	if (!fs::exists(path) || !fs::is_directory(path)) {
+		return BucketResult::STORAGE_ERROR;
+	}
+
+	if (!fs::is_empty(path)) {
+		return BucketResult::NOT_EMPTY;
+	}
+
+	if (fs::remove(path))
+		return BucketResult::SUCCESS;
+
+	return BucketResult::STORAGE_ERROR;
+}
+

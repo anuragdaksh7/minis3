@@ -126,11 +126,26 @@ void HTTPServer::handleConnection(tcp::socket socket) {
 					res.set(http::field::content_type, "application/xml");
 					res.result(http::status::internal_server_error);
 			}
-			res.body() = "Create bucket: " + bucket;
 		}
 
 		// 3. DELETE /bucket
-		else if (req.method() == http::verb::delete_ && !bucket.empty() && object.empty()) {}
+		else if (req.method() == http::verb::delete_ && !bucket.empty() && object.empty()) {
+			Bucket _bucket("X:/local-aws/s3");
+			BucketResult bucketResult = _bucket.deleteBucket(bucket);
+
+			switch (bucketResult) {
+				case BucketResult::SUCCESS:
+					res.result(http::status::ok);
+					res.body().clear();
+
+					res.prepare_payload();
+					break;
+
+				default:
+					res.set(http::field::content_type, "application/xml");
+					res.result(http::status::internal_server_error);
+			}
+		}
 
 		// 4. PUT /bucket/object
 		else if (req.method() == http::verb::put && !bucket.empty() && !object.empty()) {}

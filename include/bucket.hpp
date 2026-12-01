@@ -18,7 +18,7 @@ class Bucket {
 
 		std::string listBucket();
 		BucketResult createBucket(std::string location);
-		void deleteBucket();
+		BucketResult deleteBucket(std::string location);
 		void headBucket();
 		void getBucketRegion();
 		void listObjectsV2(); // v2
