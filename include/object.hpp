@@ -4,7 +4,6 @@
 
 class Object {
 	private:
-		std::string storageLocation;
 	public:
 		Bucket bucket;
 		std::string key;

@@ -1,12 +1,19 @@
 #include "server/HTTPServer.hpp"
+#include "bucket.hpp"
 
 #include <boost/beast.hpp>
+#include <boost/beast/core.hpp>
+#include <boost/beast/http.hpp>
+#include <boost/asio.hpp>
 
 #include <iostream>
 #include <string>
+#include <utility>
 
 namespace beast = boost::beast;
 namespace http = beast::http;
+namespace net = boost::asio;
+using tcp = net::ip::tcp;
 
 HTTPServer::HTTPServer(
 		const std::string& address,
@@ -37,5 +44,118 @@ void HTTPServer::run() {
 		}
 
 		handleConnection(std::move(socket));
+	}
+}
+
+void HTTPServer::handleConnection(tcp::socket socket) {
+	try {
+		beast::tcp_stream stream(std::move(socket));
+
+		beast::flat_buffer buffer;
+
+		http::request<http::string_body> req;
+
+		http::read(stream, buffer, req);
+
+		std::string path(req.target());
+
+		auto queryPos = path.find('?');
+		if (queryPos != std::string::npos) {
+			path.resize(queryPos);
+		}
+
+        	std::cout << "\n--- Incoming HTTP Request ---\n";
+		std::cout << "Method: " << req.method_string() << "\n";
+        	std::cout << "Target: " << req.target() << "\n";
+        	std::cout << "HTTP Version: " << req.version() << "\n";
+
+		http::response<http::string_body> res{
+			http::status::ok,
+			req.version()
+		};
+
+		res.set(http::field::server, "MiniS3");
+		res.set(http::field::content_type, "text/plain");
+
+		std::string bucket;
+		std::string object;
+
+		if (path.size() > 1) {
+			std::string remaining = path.substr(1);
+
+			auto slash = remaining.find('/');
+
+			if (slash = std::string::npos) {
+				bucket = remaining;
+			} else {
+				bucket = remaining.substr(0, slash);
+				object = remaining.substr(slash + 1);
+			}
+		}
+
+		// 1. GET /
+		if (req.method() == http::verb::get && path == "/") {
+			res.result(http::status::ok);
+			// res.body() = "List all buckets";
+			Bucket _bucket("X:/local-aws/s3");
+			res.body() = _bucket.listBucket();
+			res.set(http::field::content_type, "application/xml");
+		}
+
+		// 2. PUT /bucket
+		else if (req.method() == http::verb::put && !bucket.empty() && object.empty()) {
+			Bucket _bucket("X:/local-aws/s3");
+			BucketResult bucketResult = _bucket.createBucket(bucket);
+
+			switch (bucketResult) {
+				case BucketResult::SUCCESS:
+					res.result(http::status::ok);
+					res.set(http::field::location, "/" + bucket);
+					res.body().clear();
+					res.prepare_payload();
+					break;
+				case BucketResult::ALREADY_EXISTS:
+					res.result(http::status::conflict);
+					res.set(http::field::content_type, "application/xml");
+					break;
+				case BucketResult::INVALID_NAME:
+					res.set(http::field::content_type, "application/xml");
+					res.result(http::status::bad_request);
+					break;
+				default:
+					res.set(http::field::content_type, "application/xml");
+					res.result(http::status::internal_server_error);
+			}
+			res.body() = "Create bucket: " + bucket;
+		}
+
+		// 3. DELETE /bucket
+		else if (req.method() == http::verb::delete_ && !bucket.empty() && object.empty()) {}
+
+		// 4. PUT /bucket/object
+		else if (req.method() == http::verb::put && !bucket.empty() && !object.empty()) {}
+
+		// ... other routes
+		
+		// * unknown
+		else {
+			res.result(http::status::not_found);
+			res.body() = "Route not found";
+		}
+
+		res.keep_alive(req.keep_alive());
+
+		res.prepare_payload();
+
+		http::write(stream, res);
+
+		if (!res.keep_alive()) {
+			beast::error_code ec;
+			stream.socket().shutdown(tcp::socket::shutdown_send, ec);
+		}
+	} catch (const boost::system::system_error& e) {
+		std::cerr << "Connection error: " << e.what() << std::endl;
+	} catch (const std::exception& e) {
+		std::cerr << "Unexpected error: " << e.what() << std::endl;
 	}
 }
