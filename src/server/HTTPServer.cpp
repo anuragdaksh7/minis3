@@ -147,6 +147,35 @@ void HTTPServer::handleConnection(tcp::socket socket) {
 			}
 		}
 
+		// 4. HEAD /bucket
+		else if (req.method() == http::verb::head && !bucket.empty() && object.empty()) {
+			Bucket _bucket("X:/local-aws/s3");
+			BucketResult bucketResult = _bucket.headBucket(bucket);
+
+			switch (bucketResult) {
+				case BucketResult::SUCCESS:
+					res.result(http::status::ok);
+					res.body().clear();
+
+					res.prepare_payload();
+					break;
+				case BucketResult::INVALID_NAME:
+					res.result(http::status::bad_request);
+					res.body().clear();
+
+					res.prepare_payload();
+					break;
+				case BucketResult::DOES_NOT_EXIST:
+					res.result(http::status::not_found);
+					res.body().clear();
+
+					res.prepare_payload();
+					break;
+				default:
+					res.result(http::status::internal_server_error);
+			}
+		}
+
 		// 4. PUT /bucket/object
 		else if (req.method() == http::verb::put && !bucket.empty() && !object.empty()) {}
 

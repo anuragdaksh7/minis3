@@ -29,6 +29,10 @@ std::string xmlEscape(const std::string& value) {
 }
 
 bool isValidBucketName(const std::string& name) {
+	if (name.size() < 3 || name.size() > 63) {
+		return false;
+	}
+
 	static const std::regex pattern(
 			R"(^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$)"
 			);
@@ -120,5 +124,20 @@ BucketResult Bucket::deleteBucket(std::string location) {
 		return BucketResult::SUCCESS;
 
 	return BucketResult::STORAGE_ERROR;
+}
+
+BucketResult Bucket::headBucket(std::string location) {
+	if (!isValidBucketName(location)) {
+		return BucketResult::INVALID_NAME;
+	}
+
+	std::string path = storageLocation + "/" + location;
+	if (!fs::exists(path) || !fs::is_directory(path)) {
+		return BucketResult::DOES_NOT_EXIST;
+	}
+
+	// TODO: add auth check for access
+
+	return BucketResult::SUCCESS;
 }
 

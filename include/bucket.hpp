@@ -7,7 +7,9 @@ enum class BucketResult {
 	ALREADY_EXISTS,
 	INVALID_NAME,
 	NOT_EMPTY,
-	STORAGE_ERROR
+	STORAGE_ERROR,
+	FORBIDDEN,
+	DOES_NOT_EXIST
 };
 
 class Bucket {
@@ -19,7 +21,7 @@ class Bucket {
 		std::string listBucket();
 		BucketResult createBucket(std::string location);
 		BucketResult deleteBucket(std::string location);
-		void headBucket();
+		BucketResult headBucket(std::string location);
 		void getBucketRegion();
 		void listObjectsV2(); // v2
 		void listObjects(); // legecy
