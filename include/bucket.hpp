@@ -2,6 +2,8 @@
 
 #include <string>
 
+namespace pqxx { class connection; }
+
 enum class BucketResult {
 	SUCCESS,
 	ALREADY_EXISTS,
@@ -15,8 +17,9 @@ enum class BucketResult {
 class Bucket {
 	private:
 		std::string storageLocation;
+		pqxx::connection& db;
 	public:
-		Bucket(std::string storageLocation);
+		Bucket(std::string storageLocation, pqxx::connection& db);
 
 		std::string listBucket();
 		BucketResult createBucket(std::string location);

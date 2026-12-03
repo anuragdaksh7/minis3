@@ -17,14 +17,16 @@ using tcp = net::ip::tcp;
 
 HTTPServer::HTTPServer(
 		const std::string& address,
-		unsigned short port
+		unsigned short port,
+		pqxx::connection& db
 		)
 	:acceptor (
 			ioc,
 			tcp::endpoint(
 				net::ip::make_address(address),
 				port
-				)) {
+				)),
+	db(db) {
 	}
 
 void HTTPServer::run() {
@@ -97,14 +99,14 @@ void HTTPServer::handleConnection(tcp::socket socket) {
 		if (req.method() == http::verb::get && path == "/") {
 			res.result(http::status::ok);
 			// res.body() = "List all buckets";
-			Bucket _bucket("X:/local-aws/s3");
+			Bucket _bucket("X:/local-aws/s3", db);
 			res.body() = _bucket.listBucket();
 			res.set(http::field::content_type, "application/xml");
 		}
 
 		// 2. PUT /bucket
 		else if (req.method() == http::verb::put && !bucket.empty() && object.empty()) {
-			Bucket _bucket("X:/local-aws/s3");
+			Bucket _bucket("X:/local-aws/s3", db);
 			BucketResult bucketResult = _bucket.createBucket(bucket);
 
 			switch (bucketResult) {
@@ -130,7 +132,7 @@ void HTTPServer::handleConnection(tcp::socket socket) {
 
 		// 3. DELETE /bucket
 		else if (req.method() == http::verb::delete_ && !bucket.empty() && object.empty()) {
-			Bucket _bucket("X:/local-aws/s3");
+			Bucket _bucket("X:/local-aws/s3", db);
 			BucketResult bucketResult = _bucket.deleteBucket(bucket);
 
 			switch (bucketResult) {
@@ -149,7 +151,7 @@ void HTTPServer::handleConnection(tcp::socket socket) {
 
 		// 4. HEAD /bucket
 		else if (req.method() == http::verb::head && !bucket.empty() && object.empty()) {
-			Bucket _bucket("X:/local-aws/s3");
+			Bucket _bucket("X:/local-aws/s3", db);
 			BucketResult bucketResult = _bucket.headBucket(bucket);
 
 			switch (bucketResult) {
@@ -178,7 +180,7 @@ void HTTPServer::handleConnection(tcp::socket socket) {
 
 		// 5. GET /bucket?list-type=2
 		else if (req.method() == http::verb::get && !bucket.empty() && object.empty()) {
-			Bucket _bucket("X:/local-aws/s3");
+			Bucket _bucket("X:/local-aws/s3", db);
 
 			res.result(http::status::ok);
 			res.set(http::field::content_type, "application/xml");

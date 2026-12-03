@@ -1,19 +1,20 @@
 #include "bucket.hpp"
 
+#include <pqxx/pqxx>
+
 #include <filesystem>
 #include <sstream>
-#include <iomanip>
-#include <chrono>
-#include <ctime>
-#include <iostream>
 #include <utility>
 #include <regex>
+#include <iostream>
 
 namespace fs = std::filesystem;
 
-Bucket::Bucket(std::string storageLocation)
-	: storageLocation(std::move(storageLocation)) {
+Bucket::Bucket(std::string storageLocation, pqxx::connection& db)
+	: storageLocation(std::move(storageLocation)), db(db) {
 	}
+
+static constexpr const char* ISO_8601 = R"('YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')";
 
 std::string xmlEscape(const std::string& value) {
 	std::string result;
@@ -47,40 +48,21 @@ std::string Bucket::listBucket() {
 	xml << "<ListAllMyBucketsResult "
 	        << "xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">\n";
 
-    
 	xml << "  <Owner>\n";
 	xml << "    <ID>minis3-owner</ID>\n";
-	xml << "    <DisplayName>MiniS3</DisplayName>\n";    
+	xml << "    <DisplayName>MiniS3</DisplayName>\n";
 	xml << "  </Owner>\n";
 
 	xml << "  <Buckets>\n";
 
-	if (fs::exists(storageLocation) && fs::is_directory(storageLocation)) {
-		for (const auto& entry : fs::directory_iterator(storageLocation)) {
-			if (!entry.is_directory()) continue;
-
-			auto fileTime = fs::last_write_time(entry);
-
-			auto systemTime = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
-						fileTime - fs::file_time_type::clock::now() + std::chrono::system_clock::now()
-					);
-
-			std::time_t time = std::chrono::system_clock::to_time_t(systemTime);
-
-			std::tm* utc = std::gmtime(&time);
-
-			std::ostringstream date;
-			date << std::put_time(utc, "%Y-%m-%dT%H:%M:%S") << ".000Z";
-
-			xml << "    <Bucket>\n";
-			xml << "      <Name>"
-				<< xmlEscape(entry.path().filename().string())
-				<< "</Name>\n";
-			xml << "      <CreationDate>"
-				<< date.str()
-				<< "</CreationDate>\n";
-			xml << "    </Bucket>\n";
-		}
+	pqxx::read_transaction tx(db);
+	for (auto [name, createdAt] : tx.query<std::string, std::string>(
+			std::string("SELECT name, to_char(created_at AT TIME ZONE 'UTC', ") + ISO_8601 + ") "
+			"FROM bucket ORDER BY name")) {
+		xml << "    <Bucket>\n";
+		xml << "      <Name>" << xmlEscape(name) << "</Name>\n";
+		xml << "      <CreationDate>" << createdAt << "</CreationDate>\n";
+		xml << "    </Bucket>\n";
 	}
 
 	xml << "  </Buckets>\n";
@@ -94,16 +76,26 @@ BucketResult Bucket::createBucket(std::string location) {
 		return BucketResult::INVALID_NAME;
 	}
 
-	std::string path = storageLocation + "/" + location;
-	if (fs::exists(path) && fs::is_directory(path)) {
-		return BucketResult::ALREADY_EXISTS;
-	}
+	try {
+		pqxx::work tx(db);
+		auto inserted = tx.exec(
+				"INSERT INTO bucket (name) VALUES ($1) ON CONFLICT (name) DO NOTHING RETURNING id",
+				pqxx::params{location});
+		if (inserted.empty()) {
+			return BucketResult::ALREADY_EXISTS;
+		}
 
-	if (fs::create_directory(path)) {
+		std::error_code ec;
+		fs::create_directories(storageLocation + "/" + location, ec);
+		if (ec) {
+			return BucketResult::STORAGE_ERROR;
+		}
+
+		tx.commit();
 		return BucketResult::SUCCESS;
+	} catch (const pqxx::failure&) {
+		return BucketResult::STORAGE_ERROR;
 	}
-
-	return BucketResult::STORAGE_ERROR;
 }
 
 BucketResult Bucket::deleteBucket(std::string location) {
@@ -111,19 +103,35 @@ BucketResult Bucket::deleteBucket(std::string location) {
 		return BucketResult::INVALID_NAME;
 	}
 
-	std::string path = storageLocation + "/" + location;
-	if (!fs::exists(path) || !fs::is_directory(path)) {
+	try {
+		pqxx::work tx(db);
+		auto bucket = tx.exec(
+				"SELECT id FROM bucket WHERE name = $1 FOR UPDATE",
+				pqxx::params{location});
+		if (bucket.empty()) {
+			return BucketResult::DOES_NOT_EXIST;
+		}
+
+		auto bucketId = bucket[0][0].as<long long>();
+		if (tx.query_value<bool>(
+				"SELECT EXISTS (SELECT 1 FROM object WHERE bucket_id = $1)",
+				pqxx::params{bucketId})) {
+			return BucketResult::NOT_EMPTY;
+		}
+
+		tx.exec("DELETE FROM bucket WHERE id = $1", pqxx::params{bucketId});
+
+		std::error_code ec;
+		fs::remove(storageLocation + "/" + location, ec);
+		if (ec) {
+			return BucketResult::STORAGE_ERROR;
+		}
+
+		tx.commit();
+		return BucketResult::SUCCESS;
+	} catch (const pqxx::failure&) {
 		return BucketResult::STORAGE_ERROR;
 	}
-
-	if (!fs::is_empty(path)) {
-		return BucketResult::NOT_EMPTY;
-	}
-
-	if (fs::remove(path))
-		return BucketResult::SUCCESS;
-
-	return BucketResult::STORAGE_ERROR;
 }
 
 BucketResult Bucket::headBucket(std::string location) {
@@ -131,9 +139,15 @@ BucketResult Bucket::headBucket(std::string location) {
 		return BucketResult::INVALID_NAME;
 	}
 
-	std::string path = storageLocation + "/" + location;
-	if (!fs::exists(path) || !fs::is_directory(path)) {
-		return BucketResult::DOES_NOT_EXIST;
+	try {
+		pqxx::read_transaction tx(db);
+		if (!tx.query_value<bool>(
+				"SELECT EXISTS (SELECT 1 FROM bucket WHERE name = $1)",
+				pqxx::params{location})) {
+			return BucketResult::DOES_NOT_EXIST;
+		}
+	} catch (const pqxx::failure&) {
+		return BucketResult::STORAGE_ERROR;
 	}
 
 	// TODO: add auth check for access
@@ -142,28 +156,39 @@ BucketResult Bucket::headBucket(std::string location) {
 }
 
 std::string Bucket::listObjectsV2(std::string location) {
-	(void)location;
+	std::ostringstream contents;
+	int keyCount = 0;
 
-	// TODO: build the response from the bucket contents instead of returning
-	// this static sample.
+	pqxx::read_transaction tx(db);
+	for (auto [key, lastModified, etag, size, storageClass] :
+			tx.query<std::string, std::string, std::string, long long, std::string>(
+				std::string("SELECT o.key, to_char(o.last_modified AT TIME ZONE 'UTC', ") + ISO_8601 + "), "
+				"o.etag, o.size, o.storage_class "
+				"FROM object o JOIN bucket b ON b.id = o.bucket_id "
+				"WHERE b.name = $1 ORDER BY o.key LIMIT 1000",
+				pqxx::params{location})) {
+		++keyCount;
+		contents << "  <Contents>\n";
+		contents << "    <Key>" << xmlEscape(key) << "</Key>\n";
+		contents << "    <LastModified>" << lastModified << "</LastModified>\n";
+		contents << "    <ETag>\"" << xmlEscape(etag) << "\"</ETag>\n";
+		contents << "    <Size>" << size << "</Size>\n";
+		contents << "    <StorageClass>" << storageClass << "</StorageClass>\n";
+		contents << "  </Contents>\n";
+		std::cout<<"1";
+	}
+
 	std::ostringstream xml;
 
 	xml << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 	xml << "<ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">\n";
-	xml << "  <Name>demo-bucket</Name>\n";
+	xml << "  <Name>" << xmlEscape(location) << "</Name>\n";
 	xml << "  <Prefix></Prefix>\n";
-	xml << "  <KeyCount>1</KeyCount>\n";
+	xml << "  <KeyCount>" << keyCount << "</KeyCount>\n";
 	xml << "  <MaxKeys>1000</MaxKeys>\n";
 	xml << "  <IsTruncated>false</IsTruncated>\n";
-	xml << "  <Contents>\n";
-	xml << "    <Key>hello.txt</Key>\n";
-	xml << "    <LastModified>2026-01-01T00:00:00.000Z</LastModified>\n";
-	xml << "    <ETag>\"d41d8cd98f00b204e9800998ecf8427e\"</ETag>\n";
-	xml << "    <Size>12</Size>\n";
-	xml << "    <StorageClass>STANDARD</StorageClass>\n";
-	xml << "  </Contents>\n";
+	xml << contents.str();
 	xml << "</ListBucketResult>";
 
 	return xml.str();
 }
-
