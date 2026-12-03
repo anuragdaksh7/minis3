@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(Boost REQUIRED COMPONENTS system)
 find_package(libpqxx REQUIRED)
+find_package(OpenSSL REQUIRED)
 
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS include/*.h include/*.hpp)
@@ -15,5 +16,5 @@ target_include_directories(minis3 PRIVATE include)
 
 target_link_libraries(minis3 PRIVATE Boost::system)
 target_link_libraries(minis3 PRIVATE libpqxx::pqxx)
+target_link_libraries(minis3 PRIVATE OpenSSL::Crypto)
 target_link_libraries(minis3 PRIVATE ws2_32)
-

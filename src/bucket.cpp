@@ -192,3 +192,7 @@ std::string Bucket::listObjectsV2(std::string location) {
 
 	return xml.str();
 }
+
+std::string Bucket::getStorageLocation() const {
+	return storageLocation;
+}

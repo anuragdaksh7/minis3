@@ -1,5 +1,6 @@
 #include "server/HTTPServer.hpp"
 #include "bucket.hpp"
+#include "object.hpp"
 
 #include <boost/beast.hpp>
 #include <boost/beast/core.hpp>
@@ -188,7 +189,18 @@ void HTTPServer::handleConnection(tcp::socket socket) {
 		}
 
 		// 4. PUT /bucket/object
-		else if (req.method() == http::verb::put && !bucket.empty() && !object.empty()) {}
+		else if (req.method() == http::verb::put && !bucket.empty() && !object.empty()) {
+			std::string payload = req.body();
+
+			Object _object(db);
+			Bucket _bucket("X:/local-aws/s3", db);
+
+			_object.putObject(bucket, object, payload);
+
+
+			res.result(http::status::ok);
+			res.body() = payload;
+		}
 
 		// ... other routes
 		

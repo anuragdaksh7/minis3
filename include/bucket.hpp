@@ -28,4 +28,5 @@ class Bucket {
 		void getBucketRegion();
 		std::string listObjectsV2(std::string location); // v2
 		void listObjects(); // legecy
+		std::string getStorageLocation() const;
 };

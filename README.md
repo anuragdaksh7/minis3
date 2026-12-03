@@ -10,6 +10,8 @@ commands
 curl http://localhost:8080 -> list all
 curl -i -X PUT http://localhost:8080/<bucket_name> -> create bucket
 curl -i -X DELETE http://localhost:8080/<bucket_name> -> delete bucket
+curl -v -X PUT http://localhost:9000/<bucket_name>/<object_key> \
+  --data-binary $'\x00\x01\x02\x03\xFF\xFE\x80\x00'
 ```
 
 database
