@@ -141,3 +141,29 @@ BucketResult Bucket::headBucket(std::string location) {
 	return BucketResult::SUCCESS;
 }
 
+std::string Bucket::listObjectsV2(std::string location) {
+	(void)location;
+
+	// TODO: build the response from the bucket contents instead of returning
+	// this static sample.
+	std::ostringstream xml;
+
+	xml << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+	xml << "<ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">\n";
+	xml << "  <Name>demo-bucket</Name>\n";
+	xml << "  <Prefix></Prefix>\n";
+	xml << "  <KeyCount>1</KeyCount>\n";
+	xml << "  <MaxKeys>1000</MaxKeys>\n";
+	xml << "  <IsTruncated>false</IsTruncated>\n";
+	xml << "  <Contents>\n";
+	xml << "    <Key>hello.txt</Key>\n";
+	xml << "    <LastModified>2026-01-01T00:00:00.000Z</LastModified>\n";
+	xml << "    <ETag>\"d41d8cd98f00b204e9800998ecf8427e\"</ETag>\n";
+	xml << "    <Size>12</Size>\n";
+	xml << "    <StorageClass>STANDARD</StorageClass>\n";
+	xml << "  </Contents>\n";
+	xml << "</ListBucketResult>";
+
+	return xml.str();
+}
+

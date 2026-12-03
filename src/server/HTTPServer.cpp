@@ -85,7 +85,7 @@ void HTTPServer::handleConnection(tcp::socket socket) {
 
 			auto slash = remaining.find('/');
 
-			if (slash = std::string::npos) {
+			if (slash == std::string::npos) {
 				bucket = remaining;
 			} else {
 				bucket = remaining.substr(0, slash);
@@ -174,6 +174,15 @@ void HTTPServer::handleConnection(tcp::socket socket) {
 				default:
 					res.result(http::status::internal_server_error);
 			}
+		}
+
+		// 5. GET /bucket?list-type=2
+		else if (req.method() == http::verb::get && !bucket.empty() && object.empty()) {
+			Bucket _bucket("X:/local-aws/s3");
+
+			res.result(http::status::ok);
+			res.set(http::field::content_type, "application/xml");
+			res.body() = _bucket.listObjectsV2(bucket);
 		}
 
 		// 4. PUT /bucket/object

@@ -23,6 +23,6 @@ class Bucket {
 		BucketResult deleteBucket(std::string location);
 		BucketResult headBucket(std::string location);
 		void getBucketRegion();
-		void listObjectsV2(); // v2
+		std::string listObjectsV2(std::string location); // v2
 		void listObjects(); // legecy
 };
