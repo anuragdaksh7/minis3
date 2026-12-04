@@ -12,6 +12,8 @@ enum class ObjectResult {
 	DOES_NOT_EXIST
 };
 
+
+
 class Object {
 	private:
 		pqxx::connection& db;
@@ -26,8 +28,8 @@ class Object {
 		std::string contentDisposition;
 
 		Object(pqxx::connection& db);
-		void putObject(const std::string& bucket, const std::string& object, const std::string& payload);
-		void getObject();
+		ObjectResult putObject(const std::string& bucket, const std::string& object, const std::string& payload);
+		std::string getObject(const std::string& bucket, const std::string& object);
 		void headObject(); // metadata only
 		void deleteObject();
 		void CopyObject();

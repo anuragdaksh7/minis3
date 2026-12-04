@@ -37,10 +37,10 @@ std::string generateMD5(const std::string &data)
     return oss.str();
 }
 
-void Object::putObject(const std::string &bucket, const std::string &object, const std::string &payload)
+ObjectResult Object::putObject(const std::string &bucket, const std::string &object, const std::string &payload)
 {
-    std::string etag = generateMD5(payload);
-    long long int size = payload.size();
+    etag = generateMD5(payload);
+    size = payload.size();
 
     try
     {
@@ -69,5 +69,34 @@ void Object::putObject(const std::string &bucket, const std::string &object, con
     catch (const std::exception &e)
     {
         std::cerr << "Error putting object: " << e.what() << std::endl;
+        return ObjectResult::STORAGE_ERROR;
     }
+
+    return ObjectResult::SUCCESS;
+}
+
+std::string Object::getObject(const std::string& bucket, const std::string& object) {
+    long long int size = 0;
+
+    try {
+        pqxx::work tx(db);
+
+        if (!tx.query_value<bool>(
+                "SELECT EXISTS (SELECT 1 FROM bucket WHERE name = $1)",
+                pqxx::params{bucket})) {
+            throw std::runtime_error("Bucket does not exist");
+        }
+
+        size = tx.query_value<long long int>(
+            "SELECT size FROM object WHERE bucket_id = (SELECT id FROM bucket WHERE name = $1) AND key = $2",
+            pqxx::params{bucket, object});
+        tx.commit();
+    } catch (const std::exception& e) {
+        std::cerr << "Error getting object: " << e.what() << std::endl;
+        return "";
+    }
+
+    std::string filePath = this->bucket.getStorageLocation() + "/" + bucket + "/" + object;
+
+    return filePath;
 }
